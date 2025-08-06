@@ -1,0 +1,51 @@
+# Web Framework
+Flask==3.0.0
+Werkzeug==3.0.1
+
+# Excel/Spreadsheet Processing
+openpyxl==3.1.2
+pandas==2.1.4
+
+# Web Automation & Browser Control
+playwright==1.40.0
+playwright-stealth==1.0.6
+
+# HTTP Requests
+requests==2.31.0
+
+# Progress Bars
+tqdm==4.66.1
+
+# Image Processing (required by openpyxl for image handling)
+Pillow==10.1.0
+
+# Data Processing & Utilities
+numpy==1.26.2
+
+# Type Hints Support (for older Python versions)
+typing-extensions==4.8.0
+
+# Standard Library Enhancements (already in stdlib but listed for clarity)
+# The following are built-in modules and don't need to be installed:
+# - os
+# - datetime
+# - shutil
+# - tempfile
+# - re
+# - threading
+# - time
+# - io
+# - zipfile
+# - random
+# - csv
+# - uuid
+# - traceback
+# - urllib.parse
+# - json
+# - glob
+
+# Development/Production Server (optional)
+gunicorn==21.2.0
+
+# Environment Management (optional)
+python-dotenv==1.0.0

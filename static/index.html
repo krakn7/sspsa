@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Market Analysis Progress</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 2rem; }
+    #barContainer { width: 100%; max-width: 400px; height: 24px; border: 1px solid #999; margin-top: 1rem; }
+    #barFill { width: 0%; height: 100%; background: #4caf50; transition: width 0.2s ease; }
+    #percentText { margin-left: 8px; font-weight: bold; }
+    #downloadSection { margin-top: 2rem; display: none; }
+    .download-btn { 
+      background: #4caf50; 
+      color: white; 
+      padding: 10px 20px; 
+      text-decoration: none; 
+      border-radius: 4px; 
+      display: inline-block;
+      font-weight: bold;
+    }
+    .download-btn:hover { background: #45a049; }
+    .status-msg { margin-top: 1rem; padding: 10px; background: #e3f2fd; border-radius: 4px; }
+    
+    /* New styles for sourcing table section */
+    .section-divider { margin: 3rem 0; border-top: 2px solid #e0e0e0; }
+    .sourcing-section { margin-top: 2rem; }
+    .sourcing-section h3 { color: #333; margin-bottom: 1rem; }
+    .sourcing-form { margin-bottom: 1rem; }
+    .sourcing-form input { padding: 8px; width: 250px; margin-right: 10px; }
+    .sourcing-form button { 
+      padding: 8px 16px; 
+      background: #2196F3; 
+      color: white; 
+      border: none; 
+      border-radius: 4px; 
+      cursor: pointer;
+    }
+    .sourcing-form button:hover { background: #1976D2; }
+    .sourcing-result { 
+      margin-top: 1rem; 
+      padding: 10px; 
+      background: #e8f5e9; 
+      border-radius: 4px; 
+      display: none;
+    }
+    .sourcing-error { 
+      background: #ffebee; 
+      color: #c62828;
+    }
+  </style>
+</head>
+<body>
+  <h2>Run Market Analysis</h2>
+  <form id="startForm">
+    <input id="keyword" placeholder="Enter keyword…" required />
+    <button type="submit">Analyze</button>
+  </form>
+
+  <div id="progress" style="display:none;">
+    <div id="barContainer"><div id="barFill"></div></div>
+    <span id="percentText">0 %</span>
+  </div>
+
+  <div id="downloadSection">
+    <div class="status-msg">
+      <p>✅ Analysis complete! <span id="recordCount"></span> products found.</p>
+    </div>
+    <a id="downloadBtn" class="download-btn" href="/download/excel">Download Excel File</a>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <div class="sourcing-section">
+    <h3>Create Product Sourcing Table</h3>
+    <form id="sourcingForm" class="sourcing-form">
+      <input id="asinInput" placeholder="Enter product ASIN…" required />
+      <button type="submit">Generate Table</button>
+    </form>
+    
+    <div id="sourcingResult" class="sourcing-result">
+      <p>✅ Sourcing table generated successfully!</p>
+      <a id="sourcingDownloadBtn" class="download-btn" href="">Download Sourcing Table</a>
+    </div>
+    
+    <div id="sourcingError" class="sourcing-result sourcing-error">
+      <p id="sourcingErrorMsg"></p>
+    </div>
+  </div>
+
+  <script>
+    const form        = document.getElementById('startForm');
+    const keywordIn   = document.getElementById('keyword');
+    const progressDiv = document.getElementById('progress');
+    const barFill     = document.getElementById('barFill');
+    const percentTxt  = document.getElementById('percentText');
+    const downloadSection = document.getElementById('downloadSection');
+    const recordCount = document.getElementById('recordCount');
+
+    // New elements for sourcing table
+    const sourcingForm = document.getElementById('sourcingForm');
+    const asinInput = document.getElementById('asinInput');
+    const sourcingResult = document.getElementById('sourcingResult');
+    const sourcingError = document.getElementById('sourcingError');
+    const sourcingDownloadBtn = document.getElementById('sourcingDownloadBtn');
+    const sourcingErrorMsg = document.getElementById('sourcingErrorMsg');
+
+    form.addEventListener('submit', evt => {
+      evt.preventDefault();
+      const keyword = keywordIn.value.trim();
+      if (!keyword) return;
+
+      // Reset UI
+      progressDiv.style.display = 'block';
+      downloadSection.style.display = 'none';
+      barFill.style.width = '0%';
+      percentTxt.textContent = '0 %';
+
+      // Close any existing EventSource
+      if (window.es && window.es.close) window.es.close();
+
+      // Open an SSE connection (GET is easier for browsers / ngrok)
+      window.es = new EventSource(`/analyze/stream?keyword=${encodeURIComponent(keyword)}`);
+
+      window.es.addEventListener('message', event => {
+        const data = JSON.parse(event.data);
+        if (data.progress !== undefined) {
+          const p = data.progress;
+          barFill.style.width = p + '%';
+          percentTxt.textContent = p + ' %';
+        }
+        if (data.done) {
+          window.es.close();
+          
+          // Show download section if Excel is available
+          if (data.excel_available) {
+            downloadSection.style.display = 'block';
+            if (data.records_count !== undefined) {
+              recordCount.textContent = data.records_count;
+            }
+          } else {
+            alert('Analysis complete but no products matched the criteria.');
+          }
+        }
+      });
+
+      window.es.addEventListener('error', () => {
+        console.error('SSE connection error');
+        window.es.close();
+      });
+    });
+
+    // Handle sourcing table generation
+    sourcingForm.addEventListener('submit', async (evt) => {
+      evt.preventDefault();
+      const asin = asinInput.value.trim();
+      if (!asin) return;
+
+      // Reset UI
+      sourcingResult.style.display = 'none';
+      sourcingError.style.display = 'none';
+
+      try {
+        const response = await fetch('/generate_sourcing_table', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ asin })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          // Always show download button if filename exists
+          if (data.filename && data.download_url) {
+            sourcingResult.style.display = 'block';
+            sourcingDownloadBtn.href = data.download_url;
+            
+            // Update message based on success status
+            const messageElement = sourcingResult.querySelector('p');
+            if (data.success) {
+              messageElement.textContent = "✅ Sourcing table generated successfully!";
+              messageElement.style.color = ''; // reset to default
+            } else {
+              messageElement.textContent = data.message || "⚠️ Partial data available. You can download the file.";
+              messageElement.style.color = '#d32f2f'; // red for warning
+            }
+          } else {
+            sourcingError.style.display = 'block';
+            sourcingErrorMsg.textContent = data.error || 'Failed to generate sourcing table';
+          }
+        } else {
+          sourcingError.style.display = 'block';
+          sourcingErrorMsg.textContent = data.error || 'Failed to generate sourcing table';
+        }
+      } catch (error) {
+        sourcingError.style.display = 'block';
+        sourcingErrorMsg.textContent = 'Network error: ' + error.message;
+      }
+    });
+  </script>
+</body>
+</html> 
